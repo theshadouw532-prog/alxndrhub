@@ -1,8 +1,8 @@
--- alxndr hub
--- Alt = Fly | G = Noclip | E = ESP | T = Team ESP | Q = Aimbot(Hold) | P = InfJump | H = Invis
--- Z = WalkSpeed | X = JumpPower
--- Misc: кликабельные кнопки в меню
--- Крестик = Полное отключение скрипта
+-- alxndr hub (PC + Mobile)
+-- ПК: Alt=Fly, G=Noclip, E=ESP, T=TeamESP, Q=Aimbot(hold), P=InfJump, H=Invis, Z=WalkSpeed, X=JumpPower
+-- ПК: RightShift = скрыть/показать меню, RightControl = полное отключение
+-- Телефон: всё через кнопки в меню. Кнопка "—" сворачивает меню, "X" отключает скрипт.
+-- InfJump: включил → прыгаешь ТОЛЬКО по нажатию кнопки прыжка (Space на ПК / тап на телефоне).
 
 print("[alxndr hub] старт")
 
@@ -12,6 +12,8 @@ local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 local Lighting = game:GetService("Lighting")
 
+local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+
 local flying, noclip, espOn, teamEspOn, aimbotOn, infJump, invis = false, false, false, false, false, false, false
 local walkSpeedOn, jumpPowerOn = false, false
 local fullbrightOn, nofogOn, nolagOn = false, false, false
@@ -19,6 +21,9 @@ local bodyVel, bodyGyro = nil, nil
 local espFolder = nil
 local aimSpeed = 3
 local isShutdown = false
+local menuGui = nil
+local mainFrame = nil
+local miniBtn = nil
 
 -- === SPEED CONFIG ===
 local flySpeed = 50
@@ -41,9 +46,11 @@ local invisLoop = nil
 local savedLighting = {}
 local savedNoLag = {}
 
-local statusLabels = {}
+local statusButtons = {}
 local miscButtons = {}
 local refreshStatus = function() end
+
+local lastInfJump = 0
 
 local function safe(fn, tag)
     local ok, err = pcall(fn)
@@ -56,19 +63,21 @@ safe(function()
     gui.Name = "alxndrHubGui"
     gui.ResetOnSpawn = false
     gui.Parent = LP:WaitForChild("PlayerGui")
+    menuGui = gui
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 240, 0, 290)
+    frame.Size = UDim2.new(0, 240, 0, 300)
     frame.Position = UDim2.new(0, 20, 0, 20)
     frame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
     frame.BorderSizePixel = 0
     frame.Active = true
     frame.Draggable = true
     frame.Parent = gui
+    mainFrame = frame
     local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 8) c.Parent = frame
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -30, 0, 28)
+    title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
     title.Text = "alxndr hub"
@@ -77,6 +86,23 @@ safe(function()
     title.TextSize = 13
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = frame
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 24, 0, 24)
+    minBtn.Position = UDim2.new(1, -56, 0, 2)
+    minBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 90)
+    minBtn.Text = "—"
+    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.TextSize = 14
+    minBtn.Parent = frame
+    local mbCorner = Instance.new("UICorner") mbCorner.CornerRadius = UDim.new(0, 4) mbCorner.Parent = minBtn
+    minBtn.MouseButton1Click:Connect(function()
+        safe(function()
+            frame.Visible = false
+            if miniBtn then miniBtn.Visible = true end
+        end, "minimize")
+    end)
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Size = UDim2.new(0, 24, 0, 24)
@@ -88,12 +114,28 @@ safe(function()
     closeBtn.TextSize = 14
     closeBtn.Parent = frame
     local cbCorner = Instance.new("UICorner") cbCorner.CornerRadius = UDim.new(0, 4) cbCorner.Parent = closeBtn
-    
     closeBtn.MouseButton1Click:Connect(function()
         safe(shutdownScript, "shutdown")
     end)
 
-    -- Вкладки
+    miniBtn = Instance.new("TextButton")
+    miniBtn.Size = UDim2.new(0, 110, 0, 30)
+    miniBtn.Position = UDim2.new(0, 20, 0, 20)
+    miniBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+    miniBtn.Text = "alxndr hub"
+    miniBtn.TextColor3 = Color3.fromRGB(190, 190, 255)
+    miniBtn.Font = Enum.Font.GothamBold
+    miniBtn.TextSize = 12
+    miniBtn.Visible = false
+    miniBtn.Parent = gui
+    local miniCorner = Instance.new("UICorner") miniCorner.CornerRadius = UDim.new(0, 6) miniCorner.Parent = miniBtn
+    miniBtn.MouseButton1Click:Connect(function()
+        safe(function()
+            miniBtn.Visible = false
+            frame.Visible = true
+        end, "restore")
+    end)
+
     local tabStatusBtn = Instance.new("TextButton")
     tabStatusBtn.Size = UDim2.new(0.31, 0, 0, 26)
     tabStatusBtn.Position = UDim2.new(0.02, 0, 0, 30)
@@ -127,37 +169,39 @@ safe(function()
     tabMiscBtn.Parent = frame
     local t3 = Instance.new("UICorner") t3.CornerRadius = UDim.new(0, 6) t3.Parent = tabMiscBtn
 
-    -- СТРАНИЦА 1: STATUS
     local statusPage = Instance.new("Frame")
-    statusPage.Size = UDim2.new(0.96, 0, 0, 200)
+    statusPage.Size = UDim2.new(0.96, 0, 0, 220)
     statusPage.Position = UDim2.new(0.02, 0, 0, 60)
     statusPage.BackgroundTransparency = 1
     statusPage.Parent = frame
 
-    local function makeStatusLabel(text, y)
-        local l = Instance.new("TextLabel")
-        l.Size = UDim2.new(1, 0, 0, 24)
-        l.Position = UDim2.new(0, 0, 0, y)
-        l.BackgroundTransparency = 1
-        l.Text = text
-        l.TextColor3 = Color3.fromRGB(200, 200, 200)
-        l.Font = Enum.Font.GothamBold
-        l.TextSize = 12
-        l.TextXAlignment = Enum.TextXAlignment.Left
-        l.Parent = statusPage
-        return l
+    local function makeStatusButton(text, y, callback)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, 0, 0, 24)
+        b.Position = UDim2.new(0, 0, 0, y)
+        b.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+        b.Text = text
+        b.TextColor3 = Color3.fromRGB(200, 200, 200)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 12
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        b.Parent = statusPage
+        local bc = Instance.new("UICorner") bc.CornerRadius = UDim.new(0, 4) bc.Parent = b
+        b.MouseButton1Click:Connect(function()
+            safe(callback, "statusBtn")
+        end)
+        return b
     end
 
-    statusLabels.fly     = makeStatusLabel("Fly [Alt]: ВЫКЛ", 0)
-    statusLabels.noclip  = makeStatusLabel("Noclip [G]: ВЫКЛ", 26)
-    statusLabels.esp     = makeStatusLabel("ESP [E]: ВЫКЛ", 52)
-    statusLabels.teamEsp = makeStatusLabel("Team ESP [T]: ВЫКЛ", 78)
-    statusLabels.aimbot  = makeStatusLabel("Aimbot [Hold Q]: ВЫКЛ", 104)
-    statusLabels.jump    = makeStatusLabel("InfJump [P]: ВЫКЛ", 130)
-    statusLabels.invis   = makeStatusLabel("Invis [H]: ВЫКЛ", 156)
-    statusLabels.walk    = makeStatusLabel("WalkSpeed [Z]: ВЫКЛ", 182)
+    statusButtons.fly     = makeStatusButton("Fly: ВЫКЛ", 0, function() setFly(not flying) end)
+    statusButtons.noclip  = makeStatusButton("Noclip: ВЫКЛ", 26, function() setNoclip(not noclip) end)
+    statusButtons.esp     = makeStatusButton("ESP: ВЫКЛ", 52, function() setESP(not espOn) end)
+    statusButtons.teamEsp = makeStatusButton("Team ESP: ВЫКЛ", 78, function() setTeamESP(not teamEspOn) end)
+    statusButtons.aimbot  = makeStatusButton("Aimbot: ВЫКЛ", 104, function() setAimbot(not aimbotOn) end)
+    statusButtons.jump    = makeStatusButton("InfJump: ВЫКЛ", 130, function() setInfJump(not infJump) end)
+    statusButtons.invis   = makeStatusButton("Invis: ВЫКЛ", 156, function() setInvis(not invis) end)
+    statusButtons.walk    = makeStatusButton("WalkSpeed: ВЫКЛ", 182, function() setWalkSpeed(not walkSpeedOn) end)
 
-    -- СТРАНИЦА 2: SPEED CONFIG
     local speedPage = Instance.new("Frame")
     speedPage.Size = UDim2.new(0.96, 0, 0, 180)
     speedPage.Position = UDim2.new(0.02, 0, 0, 60)
@@ -198,7 +242,6 @@ safe(function()
     makeInput("Walk Speed:", walkSpeedVal, 40, function(v) walkSpeedVal = v end)
     makeInput("Jump Power:", jumpPowerVal, 80, function(v) jumpPowerVal = v end)
 
-    -- СТРАНИЦА 3: MISC
     local miscPage = Instance.new("Frame")
     miscPage.Size = UDim2.new(0.96, 0, 0, 180)
     miscPage.Position = UDim2.new(0.02, 0, 0, 60)
@@ -247,12 +290,6 @@ safe(function()
     showTab(statusPage, tabStatusBtn, tabSpeedBtn, tabMiscBtn)
 
     refreshStatus = function()
-        local function setLabel(lbl, txt, on)
-            if lbl then
-                lbl.Text = txt
-                lbl.TextColor3 = on and Color3.fromRGB(120, 230, 120) or Color3.fromRGB(200, 200, 200)
-            end
-        end
         local function setBtn(btn, txt, on)
             if btn then
                 btn.Text = txt
@@ -261,14 +298,14 @@ safe(function()
             end
         end
 
-        setLabel(statusLabels.fly,     "Fly [Alt]: " .. (flying and "ВКЛ" or "ВЫКЛ"), flying)
-        setLabel(statusLabels.noclip,  "Noclip [G]: " .. (noclip and "ВКЛ" or "ВЫКЛ"), noclip)
-        setLabel(statusLabels.esp,     "ESP [E]: " .. (espOn and "ВКЛ" or "ВЫКЛ"), espOn)
-        setLabel(statusLabels.teamEsp, "Team ESP [T]: " .. (teamEspOn and "ВКЛ" or "ВЫКЛ"), teamEspOn)
-        setLabel(statusLabels.aimbot,  "Aimbot [Hold Q]: " .. (aimbotOn and "ВКЛ" or "ВЫКЛ"), aimbotOn)
-        setLabel(statusLabels.jump,    "InfJump [P]: " .. (infJump and "ВКЛ" or "ВЫКЛ"), infJump)
-        setLabel(statusLabels.invis,   "Invis [H]: " .. (invis and "ВКЛ" or "ВЫКЛ"), invis)
-        setLabel(statusLabels.walk,    "WalkSpeed [Z]: " .. (walkSpeedOn and "ВКЛ" or "ВЫКЛ"), walkSpeedOn)
+        setBtn(statusButtons.fly,     "Fly: " .. (flying and "ВКЛ" or "ВЫКЛ"), flying)
+        setBtn(statusButtons.noclip,  "Noclip: " .. (noclip and "ВКЛ" or "ВЫКЛ"), noclip)
+        setBtn(statusButtons.esp,     "ESP: " .. (espOn and "ВКЛ" or "ВЫКЛ"), espOn)
+        setBtn(statusButtons.teamEsp, "Team ESP: " .. (teamEspOn and "ВКЛ" or "ВЫКЛ"), teamEspOn)
+        setBtn(statusButtons.aimbot,  "Aimbot: " .. (aimbotOn and "ВКЛ" or "ВЫКЛ"), aimbotOn)
+        setBtn(statusButtons.jump,    "InfJump: " .. (infJump and "ВКЛ" or "ВЫКЛ"), infJump)
+        setBtn(statusButtons.invis,   "Invis: " .. (invis and "ВКЛ" or "ВЫКЛ"), invis)
+        setBtn(statusButtons.walk,    "WalkSpeed: " .. (walkSpeedOn and "ВКЛ" or "ВЫКЛ"), walkSpeedOn)
 
         setBtn(miscButtons.fullbright, "Fullbright: " .. (fullbrightOn and "ВКЛ" or "ВЫКЛ"), fullbrightOn)
         setBtn(miscButtons.nofog,      "NoFog: " .. (nofogOn and "ВКЛ" or "ВЫКЛ"), nofogOn)
@@ -310,6 +347,9 @@ function shutdownScript()
     fullbrightOn, nofogOn, nolagOn = false, false, false
     bodyVel, bodyGyro = nil, nil
     espFolder = nil
+    menuGui = nil
+    mainFrame = nil
+    miniBtn = nil
     
     print("[alxndr hub] Скрипт выключен.")
 end
@@ -703,39 +743,77 @@ function restoreInvis()
     clonePos = nil
 end
 
--- ===================== ХОТКЕИ =====================
-UIS.InputBegan:Connect(function(input, processed)
-    if processed or isShutdown then return end
-    if input.KeyCode == Enum.KeyCode.LeftAlt or input.KeyCode == Enum.KeyCode.RightAlt then
-        safe(function() setFly(not flying) end, "setFly")
-    elseif input.KeyCode == Enum.KeyCode.G then
-        safe(function() setNoclip(not noclip) end, "setNoclip")
-    elseif input.KeyCode == Enum.KeyCode.E then
-        safe(function() setESP(not espOn) end, "setESP")
-    elseif input.KeyCode == Enum.KeyCode.T then
-        safe(function() setTeamESP(not teamEspOn) end, "setTeamESP")
-    elseif input.KeyCode == Enum.KeyCode.Q then
-        safe(function() setAimbot(true) end, "setAimbot")
-    elseif input.KeyCode == Enum.KeyCode.P then
-        safe(function() setInfJump(not infJump) end, "setInfJump")
-    elseif input.KeyCode == Enum.KeyCode.H then
-        safe(function() setInvis(not invis) end, "setInvis")
-    elseif input.KeyCode == Enum.KeyCode.Z then
-        safe(function() setWalkSpeed(not walkSpeedOn) end, "setWalkSpeed")
-    elseif input.KeyCode == Enum.KeyCode.X then
-        safe(function() setJumpPower(not jumpPowerOn) end, "setJumpPower")
-    end
+-- ===================== INF JUMP (ПО НАЖАТИЮ) =====================
+local function hookInfJump(hum)
+    if not hum then return end
+    hum:GetPropertyChangedSignal("Jump"):Connect(function()
+        if not infJump or invis or isShutdown then return end
+        if hum.Jump ~= true then return end
+        if tick() - lastInfJump < 0.1 then return end
+        lastInfJump = tick()
+        local hrp = hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local vel = hrp.AssemblyLinearVelocity
+            hrp.AssemblyLinearVelocity = Vector3.new(vel.X, 50, vel.Z)
+        end
+    end)
+end
+
+if LP.Character then
+    local hum = LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hookInfJump(hum) end
+end
+
+LP.CharacterAdded:Connect(function(char)
+    local hum = char:WaitForChild("Humanoid", 5)
+    if hum then hookInfJump(hum) end
 end)
 
-UIS.InputEnded:Connect(function(input)
-    if isShutdown then return end
-    if input.KeyCode == Enum.KeyCode.Q then
-        safe(function() setAimbot(false) end, "setAimbot")
-    end
-end)
+-- ===================== ХОТКЕИ =====================
+if not isMobile then
+    UIS.InputBegan:Connect(function(input, processed)
+        if processed or isShutdown then return end
+        
+        if input.KeyCode == Enum.KeyCode.RightControl then
+            safe(shutdownScript, "shutdownKey")
+            return
+        end
+
+        if input.KeyCode == Enum.KeyCode.LeftAlt or input.KeyCode == Enum.KeyCode.RightAlt then
+            safe(function() setFly(not flying) end, "setFly")
+        elseif input.KeyCode == Enum.KeyCode.G then
+            safe(function() setNoclip(not noclip) end, "setNoclip")
+        elseif input.KeyCode == Enum.KeyCode.E then
+            safe(function() setESP(not espOn) end, "setESP")
+        elseif input.KeyCode == Enum.KeyCode.T then
+            safe(function() setTeamESP(not teamEspOn) end, "setTeamESP")
+        elseif input.KeyCode == Enum.KeyCode.Q then
+            safe(function() setAimbot(true) end, "setAimbot")
+        elseif input.KeyCode == Enum.KeyCode.P then
+            safe(function() setInfJump(not infJump) end, "setInfJump")
+        elseif input.KeyCode == Enum.KeyCode.H then
+            safe(function() setInvis(not invis) end, "setInvis")
+        elseif input.KeyCode == Enum.KeyCode.Z then
+            safe(function() setWalkSpeed(not walkSpeedOn) end, "setWalkSpeed")
+        elseif input.KeyCode == Enum.KeyCode.X then
+            safe(function() setJumpPower(not jumpPowerOn) end, "setJumpPower")
+        elseif input.KeyCode == Enum.KeyCode.RightShift then
+            if menuGui then
+                menuGui.Enabled = not menuGui.Enabled
+            end
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(input)
+        if isShutdown then return end
+        if input.KeyCode == Enum.KeyCode.Q then
+            safe(function() setAimbot(false) end, "setAimbot")
+        end
+    end)
+end
 
 -- ===================== ЦИКЛЫ =====================
-RunService.Heartbeat:Connect(function()
+RunService.Heartbeat:Connect(function(dt)
     if isShutdown then return end
     
     if espOn and tick() % 7 < 0.05 then safe(buildESP, "autoESP") end
@@ -759,15 +837,6 @@ RunService.Heartbeat:Connect(function()
     end
 
     if aimbotOn and not invis then safe(aimbotTick, "aimbot") end
-
-    if infJump and UIS:IsKeyDown(Enum.KeyCode.Space) and not invis then
-        safe(function()
-            local char = LP.Character
-            if not char then return end
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) hum.Jump = true end
-        end, "infJump")
-    end
 
     if not invis then
         safe(function()
@@ -807,4 +876,4 @@ LP.CharacterAdded:Connect(function()
     refreshStatus()
 end)
 
-print("[alxndr hub] загружен. Вкладка Misc — кнопки.")
+print("[alxndr hub] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
