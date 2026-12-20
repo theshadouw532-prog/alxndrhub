@@ -1,4 +1,4 @@
--- alxndr hub v8.2 (PC + Mobile)
+-- alxndr hub v8.3 (PC + Mobile)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -103,7 +103,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v8.2"
+    title.Text = "alxndr hub v8.3"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -123,7 +123,10 @@ safe(function()
     minBtn.MouseButton1Click:Connect(function()
         safe(function()
             frame.Visible = false
-            if miniBtn then miniBtn.Visible = true end
+            if miniBtn then
+                miniBtn.Position = frame.Position
+                miniBtn.Visible = true
+            end
         end, "minimize")
     end)
 
@@ -150,11 +153,14 @@ safe(function()
     miniBtn.Font = Enum.Font.GothamBold
     miniBtn.TextSize = 12
     miniBtn.Visible = false
+    miniBtn.Active = true
+    miniBtn.Draggable = true
     miniBtn.Parent = gui
     local miniCorner = Instance.new("UICorner") miniCorner.CornerRadius = UDim.new(0, 6) miniCorner.Parent = miniBtn
     miniBtn.MouseButton1Click:Connect(function()
         safe(function()
             miniBtn.Visible = false
+            frame.Position = miniBtn.Position
             frame.Visible = true
         end, "restore")
     end)
@@ -197,7 +203,7 @@ safe(function()
     hint.Position = UDim2.new(0, 5, 1, -62)
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
-        and "Fly: обычный стик, как ходьба. Вверх/вниз — Fly Up/Down.\nInvis: левая половина — ходьба, правая — камера."
+        and "Fly: стик вперёд — летишь по взгляду камеры (вверх/вниз тоже).\nInvis: левая половина — ходьба, правая — камера."
         or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nM — свернуть | RightShift — меню | RightControl — выкл"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
@@ -1099,19 +1105,49 @@ RunService.Heartbeat:Connect(function(dt)
             local hum = char:FindFirstChildOfClass("Humanoid")
             if not hum then return end
 
-            local mv = hum.MoveDirection
-            if mv.Magnitude > 0 then mv = mv.Unit else mv = Vector3.new(0, 0, 0) end
+            local mv = Vector3.new(0, 0, 0)
 
-            local vert = 0
-            if not isMobile then
-                if UIS:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
-                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then vert = vert - 1 end
+            if isMobile then
+                local dir = hum.MoveDirection
+                if dir.Magnitude > 0.05 then
+                    local look = cam.CFrame.LookVector
+                    local flatLook = Vector3.new(look.X, 0, look.Z)
+                    if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit else flatLook = Vector3.new(0, 0, -1) end
+                    local right = cam.CFrame.RightVector
+                    local flatRight = Vector3.new(right.X, 0, right.Z)
+                    if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit else flatRight = Vector3.new(1, 0, 0) end
+                    local dotFwd = dir:Dot(flatLook)
+                    local dotRight = dir:Dot(flatRight)
+                    local move = Vector3.new(0, 0, 0)
+                    if dotFwd > 0.1 then
+                        move = move + look
+                    elseif dotFwd < -0.1 then
+                        move = move - look
+                    end
+                    if dotRight > 0.1 then
+                        move = move + flatRight
+                    elseif dotRight < -0.1 then
+                        move = move - flatRight
+                    end
+                    if move.Magnitude > 0 then mv = move.Unit end
+                end
+            else
+                local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+                if UIS:IsKeyDown(Enum.KeyCode.W) then mv = mv + look end
+                if UIS:IsKeyDown(Enum.KeyCode.S) then mv = mv - look end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then mv = mv + right end
+                if UIS:IsKeyDown(Enum.KeyCode.A) then mv = mv - right end
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then mv = mv + Vector3.new(0, 1, 0) end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then mv = mv - Vector3.new(0, 1, 0) end
+                if mv.Magnitude > 0 then mv = mv.Unit end
             end
-            if flyBtnUp then vert = vert + 1 end
-            if flyBtnDown then vert = vert - 1 end
-            if vert ~= 0 then
-                mv = mv + Vector3.new(0, vert, 0)
-                mv = mv.Unit
+
+            local vertBtn = 0
+            if flyBtnUp then vertBtn = vertBtn + 1 end
+            if flyBtnDown then vertBtn = vertBtn - 1 end
+            if vertBtn ~= 0 then
+                mv = mv + Vector3.new(0, vertBtn, 0)
+                if mv.Magnitude > 0 then mv = mv.Unit end
             end
 
             if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
@@ -1168,4 +1204,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v8.2] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v8.3] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
