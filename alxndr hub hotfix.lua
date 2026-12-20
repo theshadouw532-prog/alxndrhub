@@ -1175,3 +1175,32 @@ LP.CharacterAdded:Connect(function(char)
 end)
 
 print("[alxndr hub v8.5] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+-- HOTFIX v8.5.1: вращение камеры в инвизе на телефоне
+if isMobile then
+    local function isOverOurGui(pos)
+        for _, g in ipairs({mainFrame, miniBtn}) do
+            if g and g.Visible then
+                local ap = g.AbsolutePosition
+                local as = g.AbsoluteSize
+                if pos.X >= ap.X and pos.X <= ap.X + as.X and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    UIS.InputBegan:Connect(function(input)
+        if not invis or isShutdown then return end
+        if input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        if isOverOurGui(input.Position) then return end
+        if input.Position.X > cam.ViewportSize.X * 0.5 then
+            if not invisCamTouchId then
+                invisCamTouchId = input.Id
+                invisCamTouchLast = Vector2.new(input.Position.X, input.Position.Y)
+            end
+        end
+    end)
+end
