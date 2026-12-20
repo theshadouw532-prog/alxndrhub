@@ -1,4 +1,4 @@
--- alxndr hub v8.3 (PC + Mobile)
+-- alxndr hub v8.5 (PC + Mobile)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -34,16 +34,19 @@ local origJumpPower = nil
 local origUseJumpPower = nil
 local flySavedWalk = nil
 
+-- INVIS (клон)
 local farHidePos  = Vector3.new(0, -1000, 0)
-local cloneAlpha  = 0.3
+local cloneAlpha  = 0.5
 local camDistance = 12
 local camHeight   = 2
-
 local floorY, clonePos = nil, nil
 local camYaw, camPitch = 0, 0
 local fakeClone = nil
 local invisSaved, savedHum = {}, {}
 local invisLoop = nil
+local invisCamTouchId = nil
+local invisCamTouchLast = nil
+local invisCamDelta = Vector2.new(0, 0)
 
 local savedLighting = {}
 local savedNoLag = {}
@@ -55,13 +58,6 @@ local refreshStatus = function() end
 local lastInfJump = 0
 local flyBtnUp = false
 local flyBtnDown = false
-
-local invisMoveTouchId = nil
-local invisMoveTouchStart = nil
-local invisCamTouchId = nil
-local invisCamTouchLast = nil
-local invisMoveVec = Vector2.new(0, 0)
-local invisCamDelta = Vector2.new(0, 0)
 
 local function safe(fn, tag)
     local ok, err = pcall(fn)
@@ -103,7 +99,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v8.3"
+    title.Text = "alxndr hub v8.5"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -203,7 +199,7 @@ safe(function()
     hint.Position = UDim2.new(0, 5, 1, -62)
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
-        and "Fly: стик вперёд — летишь по взгляду камеры (вверх/вниз тоже).\nInvis: левая половина — ходьба, правая — камера."
+        and "Fly: стик вперёд — по взгляду камеры.\nInvis: джойстик — ходьба клона, правая половина — камера."
         or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nM — свернуть | RightShift — меню | RightControl — выкл"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
@@ -755,7 +751,7 @@ local function aimbotTick()
     end
 end
 
--- ===================== INVIS =====================
+-- ===================== INVIS (клон) =====================
 local function spawnFakeClone(cf)
     local char = LP.Character
     if not char then return nil end
@@ -781,15 +777,6 @@ local function spawnFakeClone(cf)
     return fake
 end
 
-local function resetInvisTouch()
-    invisMoveTouchId = nil
-    invisMoveTouchStart = nil
-    invisMoveVec = Vector2.new(0, 0)
-    invisCamTouchId = nil
-    invisCamTouchLast = nil
-    invisCamDelta = Vector2.new(0, 0)
-end
-
 function applyInvis()
     local char = LP.Character
     if not char then return end
@@ -797,7 +784,9 @@ function applyInvis()
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hrp or not hum then return end
 
-    resetInvisTouch()
+    invisCamTouchId = nil
+    invisCamTouchLast = nil
+    invisCamDelta = Vector2.new(0, 0)
 
     local initialCF = hrp.CFrame
     floorY = initialCF.Position.Y
@@ -839,13 +828,6 @@ function applyInvis()
             local cam = workspace.CurrentCamera
             if not cam then return end
             if cam.CameraType ~= Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Scriptable end
-            if not isMobile then
-                pcall(function()
-                    if UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
-                        UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
-                    end
-                end)
-            end
 
             if isMobile then
                 if invisCamDelta.Magnitude > 0 then
@@ -864,12 +846,18 @@ function applyInvis()
             local fFlat = Vector3.new(-math.sin(camYaw), 0, -math.cos(camYaw))
             local rFlat = Vector3.new(math.cos(camYaw), 0, -math.sin(camYaw))
 
+            -- движение клона: берём MoveDirection от джойстика (тело далеко, но Humanoid активен)
             local mv = Vector3.new(0, 0, 0)
             if isMobile then
-                if invisMoveVec.Y > 0.05 then mv = mv + fFlat * invisMoveVec.Y end
-                if invisMoveVec.Y < -0.05 then mv = mv - fFlat * (-invisMoveVec.Y) end
-                if invisMoveVec.X > 0.05 then mv = mv + rFlat * invisMoveVec.X end
-                if invisMoveVec.X < -0.05 then mv = mv - rFlat * (-invisMoveVec.X) end
+                local dir = hum.MoveDirection
+                if dir.Magnitude > 0.05 then
+                    local dotFwd = dir:Dot(fFlat)
+                    local dotRight = dir:Dot(rFlat)
+                    if dotFwd > 0.1 then mv = mv + fFlat * dotFwd end
+                    if dotFwd < -0.1 then mv = mv - fFlat * (-dotFwd) end
+                    if dotRight > 0.1 then mv = mv + rFlat * dotRight end
+                    if dotRight < -0.1 then mv = mv - rFlat * (-dotRight) end
+                end
             else
                 if UIS:IsKeyDown(Enum.KeyCode.W) then mv = mv + fFlat end
                 if UIS:IsKeyDown(Enum.KeyCode.S) then mv = mv - fFlat end
@@ -879,12 +867,8 @@ function applyInvis()
 
             local speed = (walkSpeedOn and walkSpeedVal or 18)
             if mv.Magnitude > 0 then
-                if isMobile then
-                    local mag = math.min(mv.Magnitude, 1)
-                    mv = mv.Unit * mag * speed * dt
-                else
-                    mv = mv.Unit * speed * dt
-                end
+                if mv.Magnitude > 1 then mv = mv.Unit end
+                mv = mv * speed * dt
             end
             clonePos = Vector3.new(clonePos.X + mv.X, floorY, clonePos.Z + mv.Z)
 
@@ -913,7 +897,9 @@ function restoreInvis()
     pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
     pcall(function() UIS.MouseIconEnabled = true end)
 
-    resetInvisTouch()
+    invisCamTouchId = nil
+    invisCamTouchLast = nil
+    invisCamDelta = Vector2.new(0, 0)
 
     local char = LP.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -989,20 +975,14 @@ LP.CharacterAdded:Connect(function(char)
     if hum then hookInfJump(hum) end
 end)
 
--- ===================== МОБИЛЬНЫЕ ТАЧ-КОНТРОЛЫ (INVIS) =====================
+-- ===================== МОБИЛЬНАЯ КАМЕРА ДЛЯ INVIS (правая половина) =====================
 if isMobile then
     UIS.InputBegan:Connect(function(input, gp)
         if not invis or isShutdown or gp then return end
         if input.UserInputType ~= Enum.UserInputType.Touch then return end
         local cam = workspace.CurrentCamera
         if not cam then return end
-        local vpX = cam.ViewportSize.X
-        if input.Position.X < vpX * 0.5 then
-            if not invisMoveTouchId then
-                invisMoveTouchId = input.Id
-                invisMoveTouchStart = Vector2.new(input.Position.X, input.Position.Y)
-            end
-        else
+        if input.Position.X > cam.ViewportSize.X * 0.5 then
             if not invisCamTouchId then
                 invisCamTouchId = input.Id
                 invisCamTouchLast = Vector2.new(input.Position.X, input.Position.Y)
@@ -1013,13 +993,7 @@ if isMobile then
     UIS.InputChanged:Connect(function(input)
         if not invis or isShutdown then return end
         if input.UserInputType ~= Enum.UserInputType.Touch then return end
-        if input.Id == invisMoveTouchId then
-            local cur = Vector2.new(input.Position.X, input.Position.Y)
-            local d = cur - invisMoveTouchStart
-            local v = Vector2.new(d.X / 70, d.Y / 70)
-            if v.Magnitude > 1 then v = v.Unit end
-            invisMoveVec = Vector2.new(v.X, -v.Y)
-        elseif input.Id == invisCamTouchId then
+        if input.Id == invisCamTouchId then
             local cur = Vector2.new(input.Position.X, input.Position.Y)
             local d = cur - invisCamTouchLast
             invisCamDelta = invisCamDelta + d
@@ -1029,11 +1003,7 @@ if isMobile then
 
     UIS.InputEnded:Connect(function(input)
         if input.UserInputType ~= Enum.UserInputType.Touch then return end
-        if input.Id == invisMoveTouchId then
-            invisMoveTouchId = nil
-            invisMoveTouchStart = nil
-            invisMoveVec = Vector2.new(0, 0)
-        elseif input.Id == invisCamTouchId then
+        if input.Id == invisCamTouchId then
             invisCamTouchId = nil
             invisCamTouchLast = nil
         end
@@ -1204,4 +1174,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v8.3] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v8.5] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
