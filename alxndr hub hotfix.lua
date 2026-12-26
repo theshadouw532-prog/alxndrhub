@@ -1,4 +1,4 @@
--- alxndr hub v9.1 (PC + Mobile, R6 + R15)
+-- alxndr hub v9.2 (PC + Mobile, R6 + R15)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -40,6 +40,7 @@ local flyAnimObj = nil
 
 local wallHopDir = 1
 local wallHopSavedAutoRotate = nil
+local wallHopResetCon = nil
 
 local farHidePos  = Vector3.new(0, -1000, 0)
 local cloneAlpha  = 0.5
@@ -135,9 +136,19 @@ local function startFlyPose(hum, char)
 end
 
 -- ===================== WALLHOP =====================
+-- wallHopDir всегда 1 (влево). Возврат — поворот на -90° (вправо), почти сразу.
+-- wallHopResetCon — thread возврата, отменяется при выключении или новом прыжке.
+local function cancelWallHopReset()
+    if wallHopResetCon then
+        pcall(function() task.cancel(wallHopResetCon) end)
+        wallHopResetCon = nil
+    end
+end
+
 function setWallHop(state)
     if wallHopOn == state then return end
     wallHopOn = state
+    cancelWallHopReset()
     local hum = getHum()
     if hum then
         if wallHopOn then
@@ -164,14 +175,36 @@ local function doWallHop()
     local hrp = char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
 
-    local dir = wallHopDir
-    wallHopDir = -wallHopDir
+    cancelWallHopReset()
 
     local cf = hrp.CFrame
-    local newCf = cf * CFrame.Angles(0, math.rad(90 * dir), 0)
+    local newCf = cf * CFrame.Angles(0, math.rad(90 * wallHopDir), 0)
     hrp.CFrame = newCf
     pcall(function()
         hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+    end)
+
+    wallHopResetCon = task.delay(0.15, function()
+        if isShutdown or not wallHopOn then
+            wallHopResetCon = nil
+            return
+        end
+        local c = LP.Character
+        if not c then
+            wallHopResetCon = nil
+            return
+        end
+        local h = c:FindFirstChild("HumanoidRootPart")
+        if not h then
+            wallHopResetCon = nil
+            return
+        end
+        local backCf = h.CFrame * CFrame.Angles(0, math.rad(-90 * wallHopDir), 0)
+        h.CFrame = backCf
+        pcall(function()
+            h.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+        end)
+        wallHopResetCon = nil
     end)
 end
 
@@ -210,7 +243,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v9.1"
+    title.Text = "alxndr hub v9.2"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -1333,6 +1366,7 @@ LP.CharacterAdded:Connect(function(char)
     flySavedWalk = nil
     flySavedAutoRotate = nil
     wallHopDir = 1
+    cancelWallHopReset()
     if invis then
         invis = false
         safe(restoreInvis, "restoreInvisDeath")
@@ -1351,4 +1385,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v9.1] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v9.2] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
