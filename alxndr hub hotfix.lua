@@ -1,4 +1,4 @@
--- alxndr hub v8.9 (PC + Mobile, R6 + R15)
+-- alxndr hub v9.0 (PC + Mobile, R6 + R15)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -9,7 +9,7 @@ pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 local LP = Players.LocalPlayer
 local Lighting = game:GetService("Lighting")
 
-local isMobile = UIS.TouchEnabled
+local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
 print("[alxndr hub] mobile:", isMobile)
 
 local flying, noclip, espOn, teamEspOn, aimbotOn, infJump, invis = false, false, false, false, false, false, false
@@ -160,7 +160,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v8.9"
+    title.Text = "alxndr hub v9.0"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -261,7 +261,7 @@ safe(function()
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
         and "Fly: стик + взгляд камеры. Invis: левая — ходьба, правая — камера.\nJumpPower: кнопка в Status или поле в Speed."
-        or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nM — свернуть | RightShift — меню | RightControl — выкл"
+        or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nFly: W/S по взгляду, Space вверх, Ctrl вниз | M свернуть"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
     hint.TextSize = 10
@@ -1217,7 +1217,7 @@ RunService.Heartbeat:Connect(function(dt)
                 if UIS:IsKeyDown(Enum.KeyCode.D) then mv = mv + flatRight end
                 if UIS:IsKeyDown(Enum.KeyCode.A) then mv = mv - flatRight end
                 if UIS:IsKeyDown(Enum.KeyCode.Space) then mv = mv + Vector3.new(0, 1, 0) end
-                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then mv = mv - Vector3.new(0, 1, 0) end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then mv = mv - Vector3.new(0, 1, 0) end
                 if mv.Magnitude > 0 then mv = mv.Unit end
             end
 
@@ -1284,4 +1284,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v8.9] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v9.0] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
