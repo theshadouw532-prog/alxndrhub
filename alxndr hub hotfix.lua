@@ -1,4 +1,4 @@
--- alxndr hub v9.2 (PC + Mobile, R6 + R15)
+-- alxndr hub v9.3 (PC + Mobile, R6 + R15)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -38,8 +38,9 @@ local flySavedAutoRotate = nil
 local flyAnim = nil
 local flyAnimObj = nil
 
-local wallHopDir = 1
-local wallHopSavedAutoRotate = nil
+-- WallHop state
+local wallHopDir = -1          -- -1 = влево по фидбеку. Поменяй на 1, если окажется наоборот.
+local wallHopBaseCF = nil
 local wallHopResetCon = nil
 
 local farHidePos  = Vector3.new(0, -1000, 0)
@@ -136,75 +137,78 @@ local function startFlyPose(hum, char)
 end
 
 -- ===================== WALLHOP =====================
--- wallHopDir всегда 1 (влево). Возврат — поворот на -90° (вправо), почти сразу.
--- wallHopResetCon — thread возврата, отменяется при выключении или новом прыжке.
-local function cancelWallHopReset()
+-- wallHopDir: -1 = влево (по фидбеку). +1 = вправо.
+-- wallHopBaseCF — база поворота. Каждый прыжок: от базы на 90° в сторону wallHopDir.
+-- Возврат через 0.15с — обратно к базе. При быстром прыжке таймер отменяется,
+-- база переиспользуется (нет накопления — нет круга).
+-- AutoRotate выключается только на время поворота, потом возвращается —
+-- ходьба сохраняет нормальную анимацию.
+local function cancelWallHopReset(clearBase)
+    local wasMid = wallHopResetCon ~= nil
     if wallHopResetCon then
         pcall(function() task.cancel(wallHopResetCon) end)
         wallHopResetCon = nil
+    end
+    if clearBase then
+        wallHopBaseCF = nil
+        if wasMid then
+            local hum = getHum()
+            if hum then hum.AutoRotate = true end
+        end
     end
 end
 
 function setWallHop(state)
     if wallHopOn == state then return end
     wallHopOn = state
-    cancelWallHopReset()
-    local hum = getHum()
-    if hum then
-        if wallHopOn then
-            if not flying then
-                wallHopSavedAutoRotate = hum.AutoRotate
-            end
-            hum.AutoRotate = false
-        else
-            if not flying then
-                hum.AutoRotate = (wallHopSavedAutoRotate ~= false)
-            end
-            wallHopSavedAutoRotate = nil
-        end
-    end
-    wallHopDir = 1
+    cancelWallHopReset(true)
     refreshStatus()
 end
 
 local function doWallHop()
-    if not wallHopOn then return end
-    if flying or invis then return end
+    if not wallHopOn or flying or invis then return end
     local char = LP.Character
     if not char then return end
     local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
 
-    cancelWallHopReset()
-
-    local cf = hrp.CFrame
-    local newCf = cf * CFrame.Angles(0, math.rad(90 * wallHopDir), 0)
-    hrp.CFrame = newCf
-    pcall(function()
-        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-    end)
-
-    wallHopResetCon = task.delay(0.15, function()
-        if isShutdown or not wallHopOn then
-            wallHopResetCon = nil
-            return
-        end
-        local c = LP.Character
-        if not c then
-            wallHopResetCon = nil
-            return
-        end
-        local h = c:FindFirstChild("HumanoidRootPart")
-        if not h then
-            wallHopResetCon = nil
-            return
-        end
-        local backCf = h.CFrame * CFrame.Angles(0, math.rad(-90 * wallHopDir), 0)
-        h.CFrame = backCf
-        pcall(function()
-            h.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-        end)
+    -- Отменяем висящий возврат, база остаётся для переиспользования
+    if wallHopResetCon then
+        pcall(function() task.cancel(wallHopResetCon) end)
         wallHopResetCon = nil
+    end
+
+    -- Захват базы при первом прыжке
+    if not wallHopBaseCF then
+        wallHopBaseCF = hrp.CFrame
+    end
+
+    -- AutoRotate только на время поворота
+    hum.AutoRotate = false
+
+    -- Поворот от базы (не от текущего) — нет накопления
+    local pos = hrp.Position
+    local rotated = wallHopBaseCF * CFrame.Angles(0, math.rad(90 * wallHopDir), 0)
+    hrp.CFrame = CFrame.new(pos) * (rotated - rotated.Position)
+    pcall(function() hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end)
+
+    -- Возврат к базе через 0.15с
+    wallHopResetCon = task.delay(0.15, function()
+        wallHopResetCon = nil
+        local c = LP.Character
+        if c then
+            local h = c:FindFirstChild("HumanoidRootPart")
+            local hm = c:FindFirstChildOfClass("Humanoid")
+            if h and wallHopBaseCF then
+                local pos2 = h.Position
+                local bp2 = wallHopBaseCF.Position
+                h.CFrame = CFrame.new(pos2) * (wallHopBaseCF - bp2)
+                pcall(function() h.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end)
+            end
+            if hm then hm.AutoRotate = true end
+        end
+        wallHopBaseCF = nil
     end)
 end
 
@@ -243,7 +247,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v9.2"
+    title.Text = "alxndr hub v9.3"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -538,6 +542,12 @@ function shutdownScript()
     safe(function() setAntiAfk(false) end, "offAntiAfk")
     safe(function() setWallHop(false) end, "offWallHop")
 
+    -- Восстановление AutoRotate, если выключение пришлось на середину поворота
+    safe(function()
+        local hum = getHum()
+        if hum then hum.AutoRotate = true end
+    end, "restoreAutoRotate")
+
     if fullbrightConn then fullbrightConn:Disconnect() fullbrightConn = nil end
     if wallHopConn then wallHopConn:Disconnect() wallHopConn = nil end
 
@@ -580,9 +590,7 @@ function setFly(state)
 
     if flying then
         flySavedWalk = hum.WalkSpeed
-        if not wallHopOn then
-            flySavedAutoRotate = hum.AutoRotate
-        end
+        flySavedAutoRotate = hum.AutoRotate
         hum.PlatformStand = false
         hum.WalkSpeed = 0
         hum.AutoRotate = false
@@ -606,11 +614,7 @@ function setFly(state)
         stopFlyPose(hum)
 
         hum.PlatformStand = false
-        if wallHopOn then
-            hum.AutoRotate = false
-        else
-            hum.AutoRotate = (flySavedAutoRotate ~= false)
-        end
+        hum.AutoRotate = (flySavedAutoRotate ~= false)
         flySavedAutoRotate = nil
         hum.WalkSpeed = flySavedWalk or (walkSpeedOn and walkSpeedVal or 16)
         flySavedWalk = nil
@@ -1365,8 +1369,7 @@ LP.CharacterAdded:Connect(function(char)
     flying = false
     flySavedWalk = nil
     flySavedAutoRotate = nil
-    wallHopDir = 1
-    cancelWallHopReset()
+    cancelWallHopReset(true)
     if invis then
         invis = false
         safe(restoreInvis, "restoreInvisDeath")
@@ -1375,14 +1378,10 @@ LP.CharacterAdded:Connect(function(char)
     origJumpPower = nil
     origUseJumpPower = nil
     task.wait(0.2)
-    if wallHopOn then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.AutoRotate = false end
-    end
     if wasFlying then
         safe(function() setFly(true) end, "refly")
     end
     refreshStatus()
 end)
 
-print("[alxndr hub v9.2] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v9.3] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
