@@ -1,4 +1,4 @@
--- alxndr hub v9.0 (PC + Mobile, R6 + R15)
+-- alxndr hub v9.1 (PC + Mobile, R6 + R15)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -14,7 +14,7 @@ print("[alxndr hub] mobile:", isMobile)
 
 local flying, noclip, espOn, teamEspOn, aimbotOn, infJump, invis = false, false, false, false, false, false, false
 local walkSpeedOn, jumpPowerOn = false, false
-local fullbrightOn, nofogOn, nolagOn, antiAfkOn = false, false, false, false
+local fullbrightOn, nofogOn, nolagOn, antiAfkOn, wallHopOn = false, false, false, false, false
 local bodyVel, bodyGyro = nil, nil
 local espFolder = nil
 local aimSpeed = 3
@@ -24,6 +24,7 @@ local mainFrame = nil
 local miniBtn = nil
 local antiAfkConn = nil
 local fullbrightConn = nil
+local wallHopConn = nil
 
 local flySpeed = 50
 local walkSpeedVal = 50
@@ -36,6 +37,9 @@ local flySavedWalk = nil
 local flySavedAutoRotate = nil
 local flyAnim = nil
 local flyAnimObj = nil
+
+local wallHopDir = 1
+local wallHopSavedAutoRotate = nil
 
 local farHidePos  = Vector3.new(0, -1000, 0)
 local cloneAlpha  = 0.5
@@ -130,6 +134,52 @@ local function startFlyPose(hum, char)
     end
 end
 
+-- ===================== WALLHOP =====================
+function setWallHop(state)
+    if wallHopOn == state then return end
+    wallHopOn = state
+    local hum = getHum()
+    if hum then
+        if wallHopOn then
+            if not flying then
+                wallHopSavedAutoRotate = hum.AutoRotate
+            end
+            hum.AutoRotate = false
+        else
+            if not flying then
+                hum.AutoRotate = (wallHopSavedAutoRotate ~= false)
+            end
+            wallHopSavedAutoRotate = nil
+        end
+    end
+    wallHopDir = 1
+    refreshStatus()
+end
+
+local function doWallHop()
+    if not wallHopOn then return end
+    if flying or invis then return end
+    local char = LP.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local dir = wallHopDir
+    wallHopDir = -wallHopDir
+
+    local cf = hrp.CFrame
+    local newCf = cf * CFrame.Angles(0, math.rad(90 * dir), 0)
+    hrp.CFrame = newCf
+    pcall(function()
+        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+    end)
+end
+
+wallHopConn = UIS.JumpRequest:Connect(function()
+    if isShutdown or not wallHopOn then return end
+    safe(doWallHop, "wallHop")
+end)
+
 -- ===================== МЕНЮ =====================
 safe(function()
     local playerGui = LP:FindFirstChild("PlayerGui") or LP:WaitForChild("PlayerGui", 5)
@@ -160,7 +210,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v9.0"
+    title.Text = "alxndr hub v9.1"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -260,7 +310,7 @@ safe(function()
     hint.Position = UDim2.new(0, 5, 1, -76)
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
-        and "Fly: стик + взгляд камеры. Invis: левая — ходьба, правая — камера.\nJumpPower: кнопка в Status или поле в Speed."
+        and "Fly: стик + взгляд. Invis: левая — ходьба, правая — камера.\nWallHop (Misc): каждый прыжок = поворот тела на 90°."
         or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nFly: W/S по взгляду, Space вверх, Ctrl вниз | M свернуть"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
@@ -386,6 +436,9 @@ safe(function()
     miscButtons.antiafk = makeMiscButton("Anti-AFK: ВЫКЛ", 84, function()
         safe(function() setAntiAfk(not antiAfkOn) end, "setAntiAfk")
     end)
+    miscButtons.wallhop = makeMiscButton("WallHop: ВЫКЛ", 112, function()
+        safe(function() setWallHop(not wallHopOn) end, "setWallHop")
+    end)
 
     local function showTab(page, activeBtn, inactive1, inactive2)
         statusPage.Visible = false
@@ -427,6 +480,7 @@ safe(function()
         setBtn(miscButtons.nofog,      "NoFog: " .. (nofogOn and "ВКЛ" or "ВЫКЛ"), nofogOn)
         setBtn(miscButtons.nolag,      "NoLag (Potato): " .. (nolagOn and "ВКЛ" or "ВЫКЛ"), nolagOn)
         setBtn(miscButtons.antiafk,    "Anti-AFK: " .. (antiAfkOn and "ВКЛ" or "ВЫКЛ"), antiAfkOn)
+        setBtn(miscButtons.wallhop,    "WallHop: " .. (wallHopOn and "ВКЛ" or "ВЫКЛ"), wallHopOn)
     end
     refreshStatus()
     print("[alxndr hub] gui done")
@@ -449,8 +503,10 @@ function shutdownScript()
     safe(function() setNoFog(false) end, "offNoFog")
     safe(function() setNoLag(false) end, "offNoLag")
     safe(function() setAntiAfk(false) end, "offAntiAfk")
+    safe(function() setWallHop(false) end, "offWallHop")
 
     if fullbrightConn then fullbrightConn:Disconnect() fullbrightConn = nil end
+    if wallHopConn then wallHopConn:Disconnect() wallHopConn = nil end
 
     safe(function()
         espOn = false
@@ -468,7 +524,7 @@ function shutdownScript()
 
     flying, noclip, espOn, teamEspOn, aimbotOn, infJump, invis = false, false, false, false, false, false, false
     walkSpeedOn, jumpPowerOn = false, false
-    fullbrightOn, nofogOn, nolagOn, antiAfkOn = false, false, false, false
+    fullbrightOn, nofogOn, nolagOn, antiAfkOn, wallHopOn = false, false, false, false, false
     bodyVel, bodyGyro = nil, nil
     espFolder = nil
     menuGui = nil
@@ -491,7 +547,9 @@ function setFly(state)
 
     if flying then
         flySavedWalk = hum.WalkSpeed
-        flySavedAutoRotate = hum.AutoRotate
+        if not wallHopOn then
+            flySavedAutoRotate = hum.AutoRotate
+        end
         hum.PlatformStand = false
         hum.WalkSpeed = 0
         hum.AutoRotate = false
@@ -515,7 +573,11 @@ function setFly(state)
         stopFlyPose(hum)
 
         hum.PlatformStand = false
-        hum.AutoRotate = (flySavedAutoRotate ~= false)
+        if wallHopOn then
+            hum.AutoRotate = false
+        else
+            hum.AutoRotate = (flySavedAutoRotate ~= false)
+        end
         flySavedAutoRotate = nil
         hum.WalkSpeed = flySavedWalk or (walkSpeedOn and walkSpeedVal or 16)
         flySavedWalk = nil
@@ -1270,6 +1332,7 @@ LP.CharacterAdded:Connect(function(char)
     flying = false
     flySavedWalk = nil
     flySavedAutoRotate = nil
+    wallHopDir = 1
     if invis then
         invis = false
         safe(restoreInvis, "restoreInvisDeath")
@@ -1278,10 +1341,14 @@ LP.CharacterAdded:Connect(function(char)
     origJumpPower = nil
     origUseJumpPower = nil
     task.wait(0.2)
+    if wallHopOn then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.AutoRotate = false end
+    end
     if wasFlying then
         safe(function() setFly(true) end, "refly")
     end
     refreshStatus()
 end)
 
-print("[alxndr hub v9.0] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v9.1] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
