@@ -1,4 +1,4 @@
--- alxndr hub v8.5 (PC + Mobile)
+-- alxndr hub v8.6 (PC + Mobile)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -34,7 +34,6 @@ local origJumpPower = nil
 local origUseJumpPower = nil
 local flySavedWalk = nil
 
--- INVIS (клон)
 local farHidePos  = Vector3.new(0, -1000, 0)
 local cloneAlpha  = 0.5
 local camDistance = 12
@@ -85,8 +84,8 @@ safe(function()
     menuGui = gui
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 250, 0, 400)
-    frame.Position = UDim2.new(0.5, -125, 0.5, -200)
+    frame.Size = UDim2.new(0, 250, 0, 440)
+    frame.Position = UDim2.new(0.5, -125, 0.5, -220)
     frame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -99,7 +98,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v8.5"
+    title.Text = "alxndr hub v8.6"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -195,11 +194,11 @@ safe(function()
     local t3 = Instance.new("UICorner") t3.CornerRadius = UDim.new(0, 6) t3.Parent = tabMiscBtn
 
     local hint = Instance.new("TextLabel")
-    hint.Size = UDim2.new(1, -10, 0, 58)
-    hint.Position = UDim2.new(0, 5, 1, -62)
+    hint.Size = UDim2.new(1, -10, 0, 70)
+    hint.Position = UDim2.new(0, 5, 1, -76)
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
-        and "Fly: стик вперёд — по взгляду камеры.\nInvis: джойстик — ходьба клона, правая половина — камера."
+        and "Fly: стик. Invis: левая — ходьба, правая — камера.\nJumpPower: кнопка в Status или поле в Speed."
         or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nM — свернуть | RightShift — меню | RightControl — выкл"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
@@ -210,7 +209,7 @@ safe(function()
     hint.Parent = frame
 
     local statusPage = Instance.new("Frame")
-    statusPage.Size = UDim2.new(0.96, 0, 0, 260)
+    statusPage.Size = UDim2.new(0.96, 0, 0, 286)
     statusPage.Position = UDim2.new(0.02, 0, 0, 60)
     statusPage.BackgroundTransparency = 1
     statusPage.Parent = frame
@@ -233,19 +232,20 @@ safe(function()
         return b
     end
 
-    statusButtons.fly     = makeStatusButton("Fly: ВЫКЛ", 0, function() setFly(not flying) end)
-    statusButtons.noclip  = makeStatusButton("Noclip: ВЫКЛ", 26, function() setNoclip(not noclip) end)
-    statusButtons.esp     = makeStatusButton("ESP: ВЫКЛ", 52, function() setESP(not espOn) end)
-    statusButtons.teamEsp = makeStatusButton("Team ESP: ВЫКЛ", 78, function() setTeamESP(not teamEspOn) end)
-    statusButtons.aimbot  = makeStatusButton("Aimbot: ВЫКЛ", 104, function() setAimbot(not aimbotOn) end)
-    statusButtons.jump    = makeStatusButton("InfJump: ВЫКЛ", 130, function() setInfJump(not infJump) end)
-    statusButtons.invis   = makeStatusButton("Invis: ВЫКЛ", 156, function() setInvis(not invis) end)
-    statusButtons.walk    = makeStatusButton("WalkSpeed: ВЫКЛ", 182, function() setWalkSpeed(not walkSpeedOn) end)
-    statusButtons.up      = makeStatusButton("Fly Up: ВЫКЛ", 208, function()
+    statusButtons.fly       = makeStatusButton("Fly: ВЫКЛ", 0, function() setFly(not flying) end)
+    statusButtons.noclip    = makeStatusButton("Noclip: ВЫКЛ", 26, function() setNoclip(not noclip) end)
+    statusButtons.esp       = makeStatusButton("ESP: ВЫКЛ", 52, function() setESP(not espOn) end)
+    statusButtons.teamEsp   = makeStatusButton("Team ESP: ВЫКЛ", 78, function() setTeamESP(not teamEspOn) end)
+    statusButtons.aimbot    = makeStatusButton("Aimbot: ВЫКЛ", 104, function() setAimbot(not aimbotOn) end)
+    statusButtons.jump      = makeStatusButton("InfJump: ВЫКЛ", 130, function() setInfJump(not infJump) end)
+    statusButtons.invis     = makeStatusButton("Invis: ВЫКЛ", 156, function() setInvis(not invis) end)
+    statusButtons.walk      = makeStatusButton("WalkSpeed: ВЫКЛ", 182, function() setWalkSpeed(not walkSpeedOn) end)
+    statusButtons.jumpPower = makeStatusButton("JumpPower: ВЫКЛ", 208, function() setJumpPower(not jumpPowerOn) end)
+    statusButtons.up        = makeStatusButton("Fly Up: ВЫКЛ", 234, function()
         flyBtnUp = not flyBtnUp
         refreshStatus()
     end)
-    statusButtons.down    = makeStatusButton("Fly Down: ВЫКЛ", 234, function()
+    statusButtons.down      = makeStatusButton("Fly Down: ВЫКЛ", 260, function()
         flyBtnDown = not flyBtnDown
         refreshStatus()
     end)
@@ -349,16 +349,17 @@ safe(function()
             end
         end
 
-        setBtn(statusButtons.fly,     "Fly: " .. (flying and "ВКЛ" or "ВЫКЛ"), flying)
-        setBtn(statusButtons.noclip,  "Noclip: " .. (noclip and "ВКЛ" or "ВЫКЛ"), noclip)
-        setBtn(statusButtons.esp,     "ESP: " .. (espOn and "ВКЛ" or "ВЫКЛ"), espOn)
-        setBtn(statusButtons.teamEsp, "Team ESP: " .. (teamEspOn and "ВКЛ" or "ВЫКЛ"), teamEspOn)
-        setBtn(statusButtons.aimbot,  "Aimbot: " .. (aimbotOn and "ВКЛ" or "ВЫКЛ"), aimbotOn)
-        setBtn(statusButtons.jump,    "InfJump: " .. (infJump and "ВКЛ" or "ВЫКЛ"), infJump)
-        setBtn(statusButtons.invis,   "Invis: " .. (invis and "ВКЛ" or "ВЫКЛ"), invis)
-        setBtn(statusButtons.walk,    "WalkSpeed: " .. (walkSpeedOn and "ВКЛ" or "ВЫКЛ"), walkSpeedOn)
-        setBtn(statusButtons.up,      "Fly Up: " .. (flyBtnUp and "ВКЛ" or "ВЫКЛ"), flyBtnUp)
-        setBtn(statusButtons.down,    "Fly Down: " .. (flyBtnDown and "ВКЛ" or "ВЫКЛ"), flyBtnDown)
+        setBtn(statusButtons.fly,       "Fly: " .. (flying and "ВКЛ" or "ВЫКЛ"), flying)
+        setBtn(statusButtons.noclip,    "Noclip: " .. (noclip and "ВКЛ" or "ВЫКЛ"), noclip)
+        setBtn(statusButtons.esp,       "ESP: " .. (espOn and "ВКЛ" or "ВЫКЛ"), espOn)
+        setBtn(statusButtons.teamEsp,   "Team ESP: " .. (teamEspOn and "ВКЛ" or "ВЫКЛ"), teamEspOn)
+        setBtn(statusButtons.aimbot,    "Aimbot: " .. (aimbotOn and "ВКЛ" or "ВЫКЛ"), aimbotOn)
+        setBtn(statusButtons.jump,      "InfJump: " .. (infJump and "ВКЛ" or "ВЫКЛ"), infJump)
+        setBtn(statusButtons.invis,     "Invis: " .. (invis and "ВКЛ" or "ВЫКЛ"), invis)
+        setBtn(statusButtons.walk,      "WalkSpeed: " .. (walkSpeedOn and "ВКЛ" or "ВЫКЛ"), walkSpeedOn)
+        setBtn(statusButtons.jumpPower, "JumpPower: " .. (jumpPowerOn and "ВКЛ" or "ВЫКЛ"), jumpPowerOn)
+        setBtn(statusButtons.up,        "Fly Up: " .. (flyBtnUp and "ВКЛ" or "ВЫКЛ"), flyBtnUp)
+        setBtn(statusButtons.down,      "Fly Down: " .. (flyBtnDown and "ВКЛ" or "ВЫКЛ"), flyBtnDown)
 
         setBtn(miscButtons.fullbright, "Fullbright: " .. (fullbrightOn and "ВКЛ" or "ВЫКЛ"), fullbrightOn)
         setBtn(miscButtons.nofog,      "NoFog: " .. (nofogOn and "ВКЛ" or "ВЫКЛ"), nofogOn)
@@ -846,7 +847,6 @@ function applyInvis()
             local fFlat = Vector3.new(-math.sin(camYaw), 0, -math.cos(camYaw))
             local rFlat = Vector3.new(math.cos(camYaw), 0, -math.sin(camYaw))
 
-            -- движение клона: берём MoveDirection от джойстика (тело далеко, но Humanoid активен)
             local mv = Vector3.new(0, 0, 0)
             if isMobile then
                 local dir = hum.MoveDirection
@@ -949,7 +949,22 @@ function restoreInvis()
     clonePos = nil
 end
 
--- ===================== INF JUMP =====================
+-- ===================== INF JUMP (сила прыжка) =====================
+local function getJumpSpeed(hum)
+    if jumpPowerOn then
+        return jumpPowerVal
+    end
+    if hum.UseJumpPower then
+        return hum.JumpPower
+    end
+    local g = workspace.Gravity
+    local h = hum.JumpHeight
+    if g > 0 and h > 0 then
+        return math.sqrt(2 * g * h)
+    end
+    return 50
+end
+
 local function hookInfJump(hum)
     if not hum then return end
     hum:GetPropertyChangedSignal("Jump"):Connect(function()
@@ -960,7 +975,8 @@ local function hookInfJump(hum)
         local hrp = hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart")
         if hrp then
             local vel = hrp.AssemblyLinearVelocity
-            hrp.AssemblyLinearVelocity = Vector3.new(vel.X, 50, vel.Z)
+            local js = getJumpSpeed(hum)
+            hrp.AssemblyLinearVelocity = Vector3.new(vel.X, js, vel.Z)
         end
     end)
 end
@@ -975,7 +991,7 @@ LP.CharacterAdded:Connect(function(char)
     if hum then hookInfJump(hum) end
 end)
 
--- ===================== МОБИЛЬНАЯ КАМЕРА ДЛЯ INVIS (правая половина) =====================
+-- ===================== МОБИЛЬНАЯ КАМЕРА ДЛЯ INVIS =====================
 if isMobile then
     UIS.InputBegan:Connect(function(input, gp)
         if not invis or isShutdown or gp then return end
@@ -1174,33 +1190,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v8.5] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
--- HOTFIX v8.5.1: вращение камеры в инвизе на телефоне
-if isMobile then
-    local function isOverOurGui(pos)
-        for _, g in ipairs({mainFrame, miniBtn}) do
-            if g and g.Visible then
-                local ap = g.AbsolutePosition
-                local as = g.AbsoluteSize
-                if pos.X >= ap.X and pos.X <= ap.X + as.X and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    UIS.InputBegan:Connect(function(input)
-        if not invis or isShutdown then return end
-        if input.UserInputType ~= Enum.UserInputType.Touch then return end
-        local cam = workspace.CurrentCamera
-        if not cam then return end
-        if isOverOurGui(input.Position) then return end
-        if input.Position.X > cam.ViewportSize.X * 0.5 then
-            if not invisCamTouchId then
-                invisCamTouchId = input.Id
-                invisCamTouchLast = Vector2.new(input.Position.X, input.Position.Y)
-            end
-        end
-    end)
-end
+print("[alxndr hub v8.6] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
