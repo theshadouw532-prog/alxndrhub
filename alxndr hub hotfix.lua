@@ -1,4 +1,4 @@
--- alxndr hub v8.6 (PC + Mobile)
+-- alxndr hub v8.8 (PC + Mobile)
 print("[alxndr hub] старт")
 
 local Players = game:GetService("Players")
@@ -33,6 +33,14 @@ local origWalkSpeed = nil
 local origJumpPower = nil
 local origUseJumpPower = nil
 local flySavedWalk = nil
+local flySavedAutoRotate = nil
+
+local FLY_DISABLE_STATES = {
+    Enum.HumanoidStateType.Freefall,
+    Enum.HumanoidStateType.FallingDown,
+    Enum.HumanoidStateType.Ragdoll,
+    Enum.HumanoidStateType.Jumping,
+}
 
 local farHidePos  = Vector3.new(0, -1000, 0)
 local cloneAlpha  = 0.5
@@ -98,7 +106,7 @@ safe(function()
     title.Size = UDim2.new(1, -60, 0, 28)
     title.Position = UDim2.new(0, 5, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "alxndr hub v8.6"
+    title.Text = "alxndr hub v8.8"
     title.TextColor3 = Color3.fromRGB(190, 190, 255)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
@@ -198,7 +206,7 @@ safe(function()
     hint.Position = UDim2.new(0, 5, 1, -76)
     hint.BackgroundTransparency = 1
     hint.Text = isMobile
-        and "Fly: стик. Invis: левая — ходьба, правая — камера.\nJumpPower: кнопка в Status или поле в Speed."
+        and "Fly: стик + взгляд камеры. Invis: левая — ходьба, правая — камера.\nJumpPower: кнопка в Status или поле в Speed."
         or  "ПК: Alt Fly | G Noclip | E ESP | T TeamESP | Q Aim\nP InfJump | H Invis | Z Speed | X JumpPower\nM — свернуть | RightShift — меню | RightControl — выкл"
     hint.TextColor3 = Color3.fromRGB(150, 150, 170)
     hint.Font = Enum.Font.Gotham
@@ -429,7 +437,15 @@ function setFly(state)
 
     if flying then
         flySavedWalk = hum.WalkSpeed
+        flySavedAutoRotate = hum.AutoRotate
         hum.WalkSpeed = 0
+        hum.AutoRotate = false
+        hum.Jump = false
+
+        for _, st in ipairs(FLY_DISABLE_STATES) do
+            pcall(function() hum:SetStateEnabled(st, false) end)
+        end
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
 
         bodyVel = Instance.new("BodyVelocity")
         bodyVel.MaxForce = Vector3.new(1e6, 1e6, 1e6)
@@ -443,6 +459,12 @@ function setFly(state)
     else
         if bodyVel then bodyVel:Destroy() bodyVel = nil end
         if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+
+        for _, st in ipairs(FLY_DISABLE_STATES) do
+            pcall(function() hum:SetStateEnabled(st, true) end)
+        end
+        hum.AutoRotate = (flySavedAutoRotate ~= false)
+        flySavedAutoRotate = nil
         hum.WalkSpeed = flySavedWalk or (walkSpeedOn and walkSpeedVal or 16)
         flySavedWalk = nil
         flyBtnUp = false
@@ -949,7 +971,7 @@ function restoreInvis()
     clonePos = nil
 end
 
--- ===================== INF JUMP (сила прыжка) =====================
+-- ===================== INF JUMP =====================
 local function getJumpSpeed(hum)
     if jumpPowerOn then
         return jumpPowerVal
@@ -968,7 +990,7 @@ end
 local function hookInfJump(hum)
     if not hum then return end
     hum:GetPropertyChangedSignal("Jump"):Connect(function()
-        if not infJump or invis or isShutdown then return end
+        if not infJump or invis or flying or isShutdown then return end
         if hum.Jump ~= true then return end
         if tick() - lastInfJump < 0.1 then return end
         lastInfJump = tick()
@@ -1088,20 +1110,23 @@ RunService.Heartbeat:Connect(function(dt)
             if not char or not bodyVel or not bodyGyro then return end
             local cam = workspace.CurrentCamera
             if not cam then return end
+            local hrp = char:FindFirstChild("HumanoidRootPart")
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if not hum then return end
+            if not hrp or not hum then return end
+
+            local look = cam.CFrame.LookVector
+            local flatLook = Vector3.new(look.X, 0, look.Z)
+            if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit else flatLook = Vector3.new(0, 0, -1) end
+
+            local right = cam.CFrame.RightVector
+            local flatRight = Vector3.new(right.X, 0, right.Z)
+            if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit else flatRight = Vector3.new(1, 0, 0) end
 
             local mv = Vector3.new(0, 0, 0)
 
             if isMobile then
                 local dir = hum.MoveDirection
                 if dir.Magnitude > 0.05 then
-                    local look = cam.CFrame.LookVector
-                    local flatLook = Vector3.new(look.X, 0, look.Z)
-                    if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit else flatLook = Vector3.new(0, 0, -1) end
-                    local right = cam.CFrame.RightVector
-                    local flatRight = Vector3.new(right.X, 0, right.Z)
-                    if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit else flatRight = Vector3.new(1, 0, 0) end
                     local dotFwd = dir:Dot(flatLook)
                     local dotRight = dir:Dot(flatRight)
                     local move = Vector3.new(0, 0, 0)
@@ -1118,13 +1143,10 @@ RunService.Heartbeat:Connect(function(dt)
                     if move.Magnitude > 0 then mv = move.Unit end
                 end
             else
-                local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
                 if UIS:IsKeyDown(Enum.KeyCode.W) then mv = mv + look end
                 if UIS:IsKeyDown(Enum.KeyCode.S) then mv = mv - look end
-                if UIS:IsKeyDown(Enum.KeyCode.D) then mv = mv + right end
-                if UIS:IsKeyDown(Enum.KeyCode.A) then mv = mv - right end
-                if UIS:IsKeyDown(Enum.KeyCode.Space) then mv = mv + Vector3.new(0, 1, 0) end
-                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then mv = mv - Vector3.new(0, 1, 0) end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then mv = mv + flatRight end
+                if UIS:IsKeyDown(Enum.KeyCode.A) then mv = mv - flatRight end
                 if mv.Magnitude > 0 then mv = mv.Unit end
             end
 
@@ -1138,8 +1160,13 @@ RunService.Heartbeat:Connect(function(dt)
 
             if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
 
+            local st = hum:GetState()
+            if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Jumping then
+                pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+            end
+
             bodyVel.Velocity = mv.Magnitude > 0 and mv * flySpeed or Vector3.new(0, 0, 0)
-            bodyGyro.CFrame = cam.CFrame
+            bodyGyro.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook)
         end, "flyLoop")
     end
 
@@ -1176,6 +1203,7 @@ LP.CharacterAdded:Connect(function(char)
     local wasFlying = flying
     flying = false
     flySavedWalk = nil
+    flySavedAutoRotate = nil
     if invis then
         invis = false
         safe(restoreInvis, "restoreInvisDeath")
@@ -1190,4 +1218,4 @@ LP.CharacterAdded:Connect(function(char)
     refreshStatus()
 end)
 
-print("[alxndr hub v8.6] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
+print("[alxndr hub v8.8] загружен. Платформа: " .. (isMobile and "Телефон" or "ПК"))
